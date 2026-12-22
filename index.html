@@ -1,0 +1,1573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#020503" />
+  <title>A4R Terminal :: Secure Access</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      background: #020503;
+      color: #d7ffe4;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace;
+      overflow: hidden;
+    }
+
+    /* Matrix rain background canvas */
+    #matrix-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      opacity: 0.2;
+      pointer-events: none;
+    }
+
+    /* CRT scanlines + vignette */
+    .crt-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(0, 255, 102, 0.08) 0%, rgba(2, 5, 3, 0.56) 62%, rgba(0, 0, 0, 0.94) 100%),
+        repeating-linear-gradient(
+          to bottom,
+          transparent 0px,
+          transparent 2px,
+          rgba(0, 0, 0, 0.22) 3px
+        );
+    }
+
+    /* Subtle HUD corner brackets */
+    .hud-corner {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-color: rgba(0, 255, 102, 0.72);
+      border-style: solid;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .hud-tl { top: 10px; left: 10px; border-width: 2px 0 0 2px; }
+    .hud-tr { top: 10px; right: 10px; border-width: 2px 2px 0 0; }
+    .hud-bl { bottom: 10px; left: 10px; border-width: 0 0 2px 2px; }
+    .hud-br { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; }
+
+    /* ========================================
+       1. 5-SECOND BOOT: GLOBE CHAKRA -> CODING
+       ======================================== */
+    #boot-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background:
+        radial-gradient(circle at 50% 46%, rgba(0, 255, 102, 0.09) 0%, rgba(2, 5, 3, 0.98) 65%),
+        linear-gradient(rgba(0, 255, 102, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 255, 102, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 30px 30px, 30px 30px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 18px 20px;
+      transition: opacity 0.55s ease, visibility 0.55s ease, transform 0.55s ease;
+    }
+
+    #boot-screen.hidden {
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(1.03);
+      pointer-events: none;
+    }
+
+    .boot-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 4px 10px;
+      border-bottom: 1px dashed rgba(0, 255, 102, 0.35);
+      font-size: 12px;
+      color: #00ff66;
+      letter-spacing: 0.8px;
+      flex-shrink: 0;
+      z-index: 4;
+    }
+
+    .boot-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .boot-head-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .phase-pill {
+      flex-shrink: 0;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      padding: 2px 7px;
+      border-radius: 3px;
+      color: #00e5ff;
+      border: 1px solid rgba(0, 229, 255, 0.5);
+      background: rgba(0, 229, 255, 0.1);
+      text-transform: uppercase;
+    }
+
+    .phase-pill.coding {
+      color: #ffb000;
+      border-color: rgba(255, 176, 0, 0.55);
+      background: rgba(255, 176, 0, 0.1);
+    }
+
+    .skip-btn {
+      flex-shrink: 0;
+      background: rgba(0, 255, 102, 0.08);
+      border: 1px solid rgba(0, 255, 102, 0.45);
+      color: #00ff66;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      padding: 5px 10px;
+      border-radius: 3px;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+
+    .skip-btn:hover {
+      background: #00ff66;
+      color: #020804;
+    }
+
+    /* Center Boot Stage */
+    .boot-main {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      margin: 12px 0;
+    }
+
+    /* Stage A: Spinning World Globe + Gol Chakra Radar */
+    #globe-stage {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      transition: opacity 0.6s ease, transform 0.65s ease;
+    }
+
+    #globe-stage.bg-mode {
+      opacity: 0.17;
+      transform: scale(0.86);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    #globe-stage.bg-mode .globe-telemetry {
+      opacity: 0;
+    }
+
+    #globe-canvas {
+      display: block;
+      filter: drop-shadow(0 0 18px rgba(0, 255, 102, 0.25));
+    }
+
+    .globe-telemetry {
+      text-align: center;
+      width: 100%;
+      max-width: 440px;
+      transition: opacity 0.35s ease;
+    }
+
+    #trace-headline {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+      color: #00e5ff;
+      text-shadow: 0 0 10px rgba(0, 229, 255, 0.55);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    #trace-headline.locked {
+      color: #00ff66;
+      text-shadow: 0 0 12px rgba(0, 255, 102, 0.7);
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 8px 10px;
+      background: rgba(2, 10, 5, 0.75);
+      border: 1px solid rgba(0, 255, 102, 0.28);
+      border-radius: 5px;
+      font-size: 10.5px;
+      letter-spacing: 0.6px;
+      color: #84c99c;
+    }
+
+    .telemetry-cell strong {
+      display: block;
+      margin-top: 2px;
+      font-size: 11px;
+      color: #00ff66;
+    }
+
+    .telemetry-cell.amber strong {
+      color: #ffb000;
+    }
+
+    /* Stage B: Linux Coding / Terminal Stream */
+    #coding-stage {
+      position: relative;
+      z-index: 3;
+      width: 100%;
+      max-width: 780px;
+      max-height: 100%;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      transform: translateY(14px);
+      pointer-events: none;
+      transition: opacity 0.42s ease, transform 0.42s ease;
+    }
+
+    #coding-stage.active {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .hex-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 12px;
+      margin-bottom: 8px;
+      background: rgba(0, 26, 12, 0.85);
+      border: 1px solid rgba(0, 255, 102, 0.35);
+      border-radius: 4px;
+      font-size: 10.5px;
+      color: #00e5ff;
+      letter-spacing: 0.8px;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    #hex-stream {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #ffb000;
+    }
+
+    #boot-logs {
+      width: 100%;
+      overflow-y: auto;
+      padding: 14px 16px;
+      background: rgba(2, 8, 4, 0.8);
+      border: 1px solid rgba(0, 255, 102, 0.32);
+      border-radius: 6px;
+      box-shadow: inset 0 0 26px rgba(0, 0, 0, 0.8), 0 0 24px rgba(0, 255, 102, 0.08);
+      font-size: 12.5px;
+      line-height: 1.72;
+      color: #9be8b8;
+    }
+
+    .boot-line {
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-bottom: 2px;
+      animation: lineIn 0.16s ease;
+    }
+
+    .ok-tag { color: #00ff66; font-weight: 700; }
+    .warn-tag { color: #ffb000; font-weight: 700; }
+    .cmd-tag { color: #00e5ff; font-weight: 700; }
+    .hex-tag { color: #7df2ff; font-weight: 700; }
+
+    /* Boot Footer Progress */
+    .boot-foot {
+      border-top: 1px dashed rgba(0, 255, 102, 0.3);
+      padding-top: 11px;
+      flex-shrink: 0;
+      z-index: 4;
+    }
+
+    .boot-progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: #6ce89c;
+      margin-bottom: 6px;
+      letter-spacing: 0.6px;
+    }
+
+    .boot-meta-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    #boot-timer {
+      color: #ffb000;
+      font-weight: 700;
+    }
+
+    .boot-bar-track {
+      width: 100%;
+      height: 8px;
+      background: #06120a;
+      border: 1px solid rgba(0, 255, 102, 0.45);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    #boot-bar-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #00e5ff, #00ff66, #8cffb6);
+      box-shadow: 0 0 14px rgba(0, 255, 102, 0.85);
+    }
+
+    /* ========================================
+       2. MAIN HACKER LOGIN SCREEN
+       ======================================== */
+    #portal-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 68px 16px 24px;
+      overflow-y: auto;
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(0.96);
+      transition: opacity 0.55s ease, transform 0.55s ease, visibility 0.55s ease;
+    }
+
+    #portal-screen.visible {
+      opacity: 1;
+      visibility: visible;
+      transform: scale(1);
+    }
+
+    /* Top corner bar */
+    .top-corner-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      background: linear-gradient(to bottom, rgba(2, 6, 4, 0.92), transparent);
+      pointer-events: none;
+    }
+
+    .node-status {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 10px;
+      font-size: 11px;
+      letter-spacing: 0.8px;
+      color: #7ee8a4;
+      background: rgba(5, 12, 8, 0.88);
+      border: 1px solid rgba(0, 255, 102, 0.28);
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #00ff66;
+      box-shadow: 0 0 8px #00ff66;
+      animation: pulse 1.5s infinite;
+      flex-shrink: 0;
+    }
+
+    .corner-download-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      text-decoration: none;
+      color: #00e5ff;
+      background: rgba(0, 26, 32, 0.92);
+      border: 1px solid rgba(0, 229, 255, 0.68);
+      border-radius: 4px;
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.2);
+      transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+    }
+
+    .corner-download-btn:hover {
+      background: #00e5ff;
+      color: #021014;
+      box-shadow: 0 0 20px rgba(0, 229, 255, 0.62);
+      transform: translateY(-1px);
+    }
+
+    .corner-download-btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    /* Center Login Card */
+    .terminal-card {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      background: rgba(4, 10, 6, 0.94);
+      border: 1px solid rgba(0, 255, 102, 0.52);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 0 38px rgba(0, 255, 102, 0.18), inset 0 0 24px rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(5px);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .terminal-card::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(
+        to bottom,
+        transparent 0%,
+        rgba(0, 255, 102, 0.05) 50%,
+        transparent 100%
+      );
+      pointer-events: none;
+      animation: cardScan 6s linear infinite;
+    }
+
+    .terminal-card.state-error {
+      border-color: #ff3b3b;
+      box-shadow: 0 0 34px rgba(255, 59, 59, 0.35), inset 0 0 20px rgba(0, 0, 0, 0.75);
+    }
+
+    .terminal-card.state-success {
+      border-color: #00ff66;
+      box-shadow: 0 0 42px rgba(0, 255, 102, 0.55), inset 0 0 20px rgba(0, 255, 102, 0.12);
+    }
+
+    .card-topbar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      background: rgba(0, 28, 13, 0.94);
+      border-bottom: 1px solid rgba(0, 255, 102, 0.32);
+      font-size: 11px;
+      color: #6ce89c;
+    }
+
+    .win-dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .win-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+    }
+    .dot-r { background: #ff5f56; }
+    .dot-y { background: #ffbd2e; }
+    .dot-g { background: #27c93f; }
+
+    .card-body {
+      position: relative;
+      z-index: 2;
+      padding: 28px 24px 24px;
+    }
+
+    .badge-line {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.6px;
+      color: #ffb000;
+      border: 1px solid rgba(255, 176, 0, 0.45);
+      background: rgba(255, 176, 0, 0.08);
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    .portal-title {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 1.6px;
+      text-transform: uppercase;
+      color: #00ff66;
+      text-shadow: 0 0 14px rgba(0, 255, 102, 0.55);
+      margin-bottom: 6px;
+    }
+
+    .blink-cursor {
+      display: inline-block;
+      animation: blink 1s step-end infinite;
+    }
+
+    .portal-sub {
+      font-size: 12px;
+      color: #84c99c;
+      margin-bottom: 22px;
+      line-height: 1.5;
+    }
+
+    /* Form Inputs */
+    .field-group {
+      margin-bottom: 15px;
+      text-align: left;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.9px;
+      color: #6ce89c;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .input-icon {
+      position: absolute;
+      left: 12px;
+      width: 16px;
+      height: 16px;
+      color: #00ff66;
+      opacity: 0.8;
+      pointer-events: none;
+    }
+
+    .term-input {
+      width: 100%;
+      padding: 12px 40px 12px 38px;
+      background: #020604;
+      color: #e6ffee;
+      border: 1px solid rgba(0, 255, 102, 0.42);
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .term-input::placeholder {
+      color: #467858;
+      font-size: 13px;
+    }
+
+    .term-input:focus {
+      border-color: #00ff66;
+      box-shadow: 0 0 12px rgba(0, 255, 102, 0.35);
+    }
+
+    .toggle-pass {
+      position: absolute;
+      right: 10px;
+      background: none;
+      border: none;
+      color: #6ce89c;
+      cursor: pointer;
+      padding: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.8;
+      transition: opacity 0.15s ease, color 0.15s ease;
+    }
+
+    .toggle-pass:hover {
+      opacity: 1;
+      color: #00ff66;
+    }
+
+    .toggle-pass svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    /* Enter Button */
+    .enter-btn {
+      width: 100%;
+      margin-top: 8px;
+      padding: 13px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      background: rgba(0, 255, 102, 0.16);
+      color: #00ff66;
+      border: 1.5px solid #00ff66;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 1.3px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 0 16px rgba(0, 255, 102, 0.2);
+      transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.18s ease;
+    }
+
+    .enter-btn:hover:not(:disabled) {
+      background: #00ff66;
+      color: #020804;
+      box-shadow: 0 0 26px rgba(0, 255, 102, 0.65);
+      transform: translateY(-1px);
+    }
+
+    .enter-btn:disabled {
+      opacity: 0.7;
+      cursor: wait;
+    }
+
+    /* Auth Status Box */
+    #auth-status {
+      margin-top: 16px;
+      min-height: 44px;
+      padding: 10px 12px;
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px dashed rgba(0, 255, 102, 0.28);
+      border-radius: 5px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #79b891;
+      text-align: left;
+      word-break: break-word;
+    }
+
+    #auth-status.verifying {
+      border-color: rgba(255, 176, 0, 0.65);
+      color: #ffb000;
+    }
+
+    #auth-status.error {
+      border-color: rgba(255, 59, 59, 0.75);
+      background: rgba(45, 5, 5, 0.55);
+      color: #ff6b6b;
+    }
+
+    #auth-status.success {
+      border-color: #00ff66;
+      background: rgba(0, 42, 18, 0.55);
+      color: #00ff66;
+    }
+
+    .verify-track {
+      display: none;
+      width: 100%;
+      height: 5px;
+      margin-top: 8px;
+      background: #09140d;
+      border: 1px solid rgba(255, 176, 0, 0.45);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .verify-track.show {
+      display: block;
+    }
+
+    #verify-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #ffb000, #00ff66);
+      transition: width 0.2s linear;
+    }
+
+    .card-footer {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px dashed rgba(0, 255, 102, 0.22);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      color: #548a68;
+      letter-spacing: 0.5px;
+    }
+
+    /* Animations */
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    @keyframes lineIn {
+      from { opacity: 0; transform: translateX(-6px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes cardScan {
+      0% { top: -100%; }
+      100% { top: 100%; }
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      18% { transform: translateX(-8px); }
+      36% { transform: translateX(8px); }
+      54% { transform: translateX(-5px); }
+      72% { transform: translateX(5px); }
+      88% { transform: translateX(-2px); }
+    }
+
+    .shake {
+      animation: shake 0.42s ease;
+    }
+
+    /* Mobile adjustments */
+    @media (max-width: 480px) {
+      #boot-screen {
+        padding: 14px 12px;
+      }
+      .boot-head {
+        font-size: 10.5px;
+      }
+      .phase-pill {
+        display: none;
+      }
+      #boot-logs {
+        font-size: 11px;
+        padding: 10px 11px;
+        line-height: 1.62;
+      }
+      .telemetry-grid {
+        font-size: 9.5px;
+        padding: 7px 6px;
+      }
+      .telemetry-cell strong {
+        font-size: 10px;
+      }
+      #trace-headline {
+        font-size: 11.5px;
+      }
+      .card-body {
+        padding: 22px 16px 18px;
+      }
+      .portal-title {
+        font-size: 21px;
+      }
+      .top-corner-bar {
+        padding: 10px 10px;
+      }
+      .node-status {
+        font-size: 10px;
+        padding: 5px 8px;
+      }
+      .corner-download-btn {
+        font-size: 10px;
+        padding: 5px 9px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Matrix Background -->
+  <canvas id="matrix-canvas" aria-hidden="true"></canvas>
+  <div class="crt-overlay" aria-hidden="true"></div>
+
+  <!-- 1. 5-Second Cinematic Boot Screen (World Globe Chakra -> Linux Coding) -->
+  <section id="boot-screen" aria-label="Booting terminal">
+    <span class="hud-corner hud-tl" aria-hidden="true"></span>
+    <span class="hud-corner hud-tr" aria-hidden="true"></span>
+    <span class="hud-corner hud-bl" aria-hidden="true"></span>
+    <span class="hud-corner hud-br" aria-hidden="true"></span>
+
+    <div class="boot-head">
+      <div class="boot-head-left">
+        <span class="live-dot"></span>
+        <span class="boot-head-title">A4R-LINUX v6.8.0-SEC :: GLOBAL ACCESS</span>
+        <span class="phase-pill" id="phase-pill">Phase 1 // Scan</span>
+      </div>
+      <button type="button" class="skip-btn" id="skip-boot">[ SKIP ]</button>
+    </div>
+
+    <div class="boot-main">
+      <!-- Phase 1: Spinning World Globe + Gol Chakra Finding Radar -->
+      <div id="globe-stage">
+        <canvas id="globe-canvas" aria-hidden="true"></canvas>
+        <div class="globe-telemetry">
+          <div id="trace-headline">Scanning World Wide Nodes...</div>
+          <div class="telemetry-grid">
+            <div class="telemetry-cell">
+              <span>SECTOR</span>
+              <strong id="tel-sector">0xA4-01</strong>
+            </div>
+            <div class="telemetry-cell amber">
+              <span>RELAYS</span>
+              <strong id="tel-relays">018 / 128</strong>
+            </div>
+            <div class="telemetry-cell">
+              <span>SIGNAL</span>
+              <strong id="tel-signal">SEARCH</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Phase 2: Linux Terminal Coding Sequence -->
+      <div id="coding-stage">
+        <div class="hex-strip">
+          <span>STREAM::</span>
+          <span id="hex-stream">0x4A 0x9F 0x1C 0x7E 0xA4 0x86 0x3D 0x0B</span>
+        </div>
+        <div id="boot-logs"></div>
+      </div>
+    </div>
+
+    <div class="boot-foot">
+      <div class="boot-progress-meta">
+        <span id="boot-stage">Rotating global relay matrix...</span>
+        <div class="boot-meta-right">
+          <span id="boot-timer">0.0s / 5.0s</span>
+          <span id="boot-percent">0%</span>
+        </div>
+      </div>
+      <div class="boot-bar-track">
+        <div id="boot-bar-fill"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Main Hacker Login Screen -->
+  <div class="top-corner-bar">
+    <div class="node-status">
+      <span class="live-dot"></span>
+      <span>A4R_NODE: ONLINE</span>
+    </div>
+
+    <a
+      class="corner-download-btn"
+      href="https://ashadkhans.github.io/dashboard_apps_download_links/"
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Download App"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+      </svg>
+      <span>Download Link</span>
+    </a>
+  </div>
+
+  <main id="portal-screen">
+    <div class="terminal-card" id="login-card">
+      <div class="card-topbar">
+        <div class="win-dots">
+          <span class="win-dot dot-r"></span>
+          <span class="win-dot dot-y"></span>
+          <span class="win-dot dot-g"></span>
+        </div>
+        <span>root@a4r:~# ./enter_dashboard</span>
+      </div>
+
+      <div class="card-body">
+        <div class="badge-line">Encrypted Gateway</div>
+        <h1 class="portal-title">A4R Access<span class="blink-cursor">_</span></h1>
+        <p class="portal-sub">Dashboard kholne ke liye apna authorized Username aur Password enter karein.</p>
+
+        <form id="login-form" novalidate>
+          <div class="field-group">
+            <label class="field-label" for="username">&gt; Enter Username</label>
+            <div class="input-wrap">
+              <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+              </svg>
+              <input
+                type="text"
+                id="username"
+                class="term-input"
+                placeholder="Enter Username"
+                autocomplete="off"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                required
+              />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="password">&gt; Enter Password</label>
+            <div class="input-wrap">
+              <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path>
+              </svg>
+              <input
+                type="password"
+                id="password"
+                class="term-input"
+                placeholder="Enter Password"
+                autocomplete="off"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                required
+              />
+              <button type="button" class="toggle-pass" id="toggle-pass" aria-label="Show password">
+                <svg id="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" class="enter-btn" id="enter-btn">
+            <span>Enter Dashboard</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </button>
+        </form>
+
+        <div id="auth-status" role="status" aria-live="polite">
+          <div id="status-text">[ STATUS ] :: Waiting for credentials...</div>
+          <div class="verify-track" id="verify-track">
+            <div id="verify-fill"></div>
+          </div>
+        </div>
+
+        <div class="card-footer">
+          <span>PROTOCOL: A4R-SEC</span>
+          <span id="live-clock">00:00:00</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      /* Config */
+      var VALID_USER = "A4R@786";
+      var VALID_PASS = "Gringoxp@786";
+      var DASHBOARD_URL = "https://ashadkhans.github.io/dashboard/";
+      var BOOT_DURATION = 5000;
+      var GLOBE_END = 2500;
+
+      /* 1. Matrix rain background */
+      var matrixCanvas = document.getElementById("matrix-canvas");
+      if (matrixCanvas && matrixCanvas.getContext) {
+        var mctx = matrixCanvas.getContext("2d");
+        var chars = "01A4R786#$%@*<>/{}[]ABCDEF";
+        var fontSize = 14;
+        var drops = [];
+
+        function resizeMatrix() {
+          matrixCanvas.width = window.innerWidth;
+          matrixCanvas.height = window.innerHeight;
+          var columns = Math.floor(matrixCanvas.width / fontSize);
+          drops = [];
+          for (var i = 0; i < columns; i++) {
+            drops[i] = Math.floor(Math.random() * -25);
+          }
+        }
+
+        resizeMatrix();
+        window.addEventListener("resize", resizeMatrix);
+
+        setInterval(function () {
+          mctx.fillStyle = "rgba(2, 5, 3, 0.08)";
+          mctx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+          mctx.fillStyle = "#00ff66";
+          mctx.font = fontSize + "px monospace";
+
+          for (var i = 0; i < drops.length; i++) {
+            var ch = chars.charAt(Math.floor(Math.random() * chars.length));
+            mctx.fillText(ch, i * fontSize, drops[i] * fontSize);
+            if (drops[i] * fontSize > matrixCanvas.height && Math.random() > 0.975) {
+              drops[i] = 0;
+            }
+            drops[i]++;
+          }
+        }, 55);
+      }
+
+      /* 2. Live clock */
+      var clockEl = document.getElementById("live-clock");
+      function updateClock() {
+        var now = new Date();
+        var hh = String(now.getHours()).padStart(2, "0");
+        var mm = String(now.getMinutes()).padStart(2, "0");
+        var ss = String(now.getSeconds()).padStart(2, "0");
+        if (clockEl) clockEl.textContent = hh + ":" + mm + ":" + ss;
+      }
+      updateClock();
+      setInterval(updateClock, 1000);
+
+      /* 3. 3D Rotating World Globe + Gol Chakra Radar + 5s Linux Boot */
+      var bootScreen = document.getElementById("boot-screen");
+      var globeStage = document.getElementById("globe-stage");
+      var globeCanvas = document.getElementById("globe-canvas");
+      var gctx = globeCanvas && globeCanvas.getContext ? globeCanvas.getContext("2d") : null;
+      var traceHeadline = document.getElementById("trace-headline");
+      var telSector = document.getElementById("tel-sector");
+      var telRelays = document.getElementById("tel-relays");
+      var telSignal = document.getElementById("tel-signal");
+      var phasePill = document.getElementById("phase-pill");
+      var codingStage = document.getElementById("coding-stage");
+      var hexStreamEl = document.getElementById("hex-stream");
+      var bootLogs = document.getElementById("boot-logs");
+      var bootBarFill = document.getElementById("boot-bar-fill");
+      var bootPercent = document.getElementById("boot-percent");
+      var bootStage = document.getElementById("boot-stage");
+      var bootTimerEl = document.getElementById("boot-timer");
+      var skipBtn = document.getElementById("skip-boot");
+      var portalScreen = document.getElementById("portal-screen");
+      var usernameInput = document.getElementById("username");
+
+      var gSize = 260;
+      function resizeGlobe() {
+        if (!globeCanvas || !gctx) return;
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var maxSide = Math.min(window.innerWidth - 44, window.innerHeight - 285, 290);
+        gSize = Math.max(165, maxSide);
+        globeCanvas.style.width = gSize + "px";
+        globeCanvas.style.height = gSize + "px";
+        globeCanvas.width = Math.round(gSize * dpr);
+        globeCanvas.height = Math.round(gSize * dpr);
+        gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resizeGlobe();
+      window.addEventListener("resize", resizeGlobe);
+
+      /* Rough global landmass dots [latDeg, lonDeg] */
+      var landDots = [
+        [58,-115],[50,-122],[48,-102],[40,-96],[36,-82],[30,-95],[24,-102],[44,-74],[52,-78],[62,-142],
+        [4,-72],[-6,-60],[-14,-50],[-24,-54],[-35,-62],[-44,-68],[-10,-75],[-18,-42],
+        [58,16],[52,8],[48,2],[42,-4],[46,16],[54,26],[62,24],[56,36],
+        [32,2],[30,22],[20,10],[14,32],[4,22],[-6,26],[-16,32],[-26,24],[-32,20],[10,-12],[0,10],
+        [60,62],[56,82],[50,102],[44,72],[36,104],[36,136],[30,78],[22,86],[24,54],[14,102],[16,78],[42,122],[60,124],[46,52],[10,106],
+        [-20,126],[-26,136],[-32,146],[-28,151],[-22,143],[-32,118]
+      ];
+
+      /* Curved signal arcs between global relays */
+      var signalArcs = [
+        [[48, 2], [30, 78]],
+        [[40, -96], [48, 2]],
+        [[-14, -50], [4, 22]],
+        [[30, 78], [-26, 136]],
+        [[24, 54], [36, 104]],
+        [[40, -96], [-14, -50]]
+      ];
+
+      var targetLat = 28 * Math.PI / 180;
+      var targetLon = 50 * Math.PI / 180;
+      var tilt = 0.34;
+
+      function projectPoint(latRad, lonRad, rotY, cx, cy, r) {
+        var x = Math.cos(latRad) * Math.sin(lonRad + rotY);
+        var y = Math.sin(latRad);
+        var z = Math.cos(latRad) * Math.cos(lonRad + rotY);
+        var y2 = y * Math.cos(tilt) - z * Math.sin(tilt);
+        var z2 = y * Math.sin(tilt) + z * Math.cos(tilt);
+        return { x: cx + x * r, y: cy - y2 * r, z: z2 };
+      }
+
+      function drawGlobe(elapsed) {
+        if (!gctx) return;
+        var w = gSize;
+        var h = gSize;
+        var cx = w / 2;
+        var cy = h / 2;
+        var R = w * 0.295;
+
+        gctx.clearRect(0, 0, w, h);
+
+        /* Soft radial core glow */
+        var glow = gctx.createRadialGradient(cx, cy, R * 0.1, cx, cy, R * 1.48);
+        glow.addColorStop(0, "rgba(0, 255, 102, 0.16)");
+        glow.addColorStop(0.65, "rgba(0, 229, 255, 0.06)");
+        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        gctx.fillStyle = glow;
+        gctx.beginPath();
+        gctx.arc(cx, cy, R * 1.48, 0, Math.PI * 2);
+        gctx.fill();
+
+        /* Spin fast during finding, smoothly decelerate to lock target */
+        var lockProgress = Math.min(elapsed / 2250, 1);
+        var easeOut = 1 - Math.pow(1 - lockProgress, 3);
+        var rotY = -Math.PI * 2.35 * (1 - easeOut) - targetLon;
+        if (elapsed > 2250) {
+          rotY += (elapsed - 2250) * 0.00045;
+        }
+        var isLocked = elapsed >= 1950;
+
+        /* === Outer Gol Chakra Rings === */
+        /* Ring 1: Outer segmented glowing arcs (counter-clockwise) */
+        gctx.save();
+        gctx.translate(cx, cy);
+        gctx.rotate(-elapsed * 0.0012);
+        gctx.lineWidth = 2.2;
+        gctx.strokeStyle = isLocked ? "rgba(0, 255, 102, 0.85)" : "rgba(0, 229, 255, 0.72)";
+        for (var s = 0; s < 3; s++) {
+          var base = s * ((Math.PI * 2) / 3);
+          gctx.beginPath();
+          gctx.arc(0, 0, R * 1.44, base, base + 0.95);
+          gctx.stroke();
+        }
+        gctx.restore();
+
+        /* Ring 2: Compass tick chakra (clockwise) */
+        gctx.save();
+        gctx.translate(cx, cy);
+        gctx.rotate(elapsed * 0.0016);
+        var totalTicks = 36;
+        for (var t = 0; t < totalTicks; t++) {
+          var ang = (t / totalTicks) * Math.PI * 2;
+          var major = t % 3 === 0;
+          var rIn = R * (major ? 1.24 : 1.28);
+          var rOut = R * 1.35;
+          gctx.strokeStyle = major ? "rgba(0, 255, 102, 0.8)" : "rgba(0, 255, 102, 0.3)";
+          gctx.lineWidth = major ? 1.7 : 1;
+          gctx.beginPath();
+          gctx.moveTo(Math.cos(ang) * rIn, Math.sin(ang) * rIn);
+          gctx.lineTo(Math.cos(ang) * rOut, Math.sin(ang) * rOut);
+          gctx.stroke();
+        }
+        gctx.restore();
+
+        /* Ring 3: Dashed orbital chakra ring + orbiting satellite dots */
+        gctx.save();
+        gctx.translate(cx, cy);
+        gctx.rotate(-elapsed * 0.0021);
+        gctx.setLineDash([5, 6]);
+        gctx.strokeStyle = "rgba(255, 176, 0, 0.55)";
+        gctx.lineWidth = 1.2;
+        gctx.beginPath();
+        gctx.arc(0, 0, R * 1.15, 0, Math.PI * 2);
+        gctx.stroke();
+        gctx.setLineDash([]);
+
+        /* Two orbiting blips */
+        for (var b = 0; b < 2; b++) {
+          var ba = b * Math.PI;
+          var bx = Math.cos(ba) * R * 1.15;
+          var by = Math.sin(ba) * R * 1.15;
+          gctx.fillStyle = b === 0 ? "#ffb000" : "#00e5ff";
+          gctx.beginPath();
+          gctx.arc(bx, by, 3, 0, Math.PI * 2);
+          gctx.fill();
+        }
+        gctx.restore();
+
+        /* Radar sweep cone inside chakra */
+        var sweepAngle = elapsed * 0.0052;
+        for (var sw = 0; sw < 10; sw++) {
+          var a0 = sweepAngle - sw * 0.075;
+          var a1 = a0 + 0.08;
+          gctx.fillStyle = "rgba(0, 255, 102, " + ((10 - sw) * 0.018).toFixed(3) + ")";
+          gctx.beginPath();
+          gctx.moveTo(cx, cy);
+          gctx.arc(cx, cy, R * 1.12, a0, a1);
+          gctx.closePath();
+          gctx.fill();
+        }
+
+        /* === 3D World Wireframe Sphere === */
+        gctx.strokeStyle = "rgba(0, 255, 102, 0.72)";
+        gctx.lineWidth = 1.4;
+        gctx.beginPath();
+        gctx.arc(cx, cy, R, 0, Math.PI * 2);
+        gctx.stroke();
+
+        /* Latitude lines */
+        var lats = [-60, -30, 0, 30, 60];
+        for (var li = 0; li < lats.length; li++) {
+          var latRad = lats[li] * Math.PI / 180;
+          var prev = null;
+          for (var deg = 0; deg <= 360; deg += 12) {
+            var pt = projectPoint(latRad, deg * Math.PI / 180, rotY, cx, cy, R);
+            if (prev) {
+              gctx.strokeStyle = (pt.z + prev.z > 0)
+                ? (lats[li] === 0 ? "rgba(0, 229, 255, 0.52)" : "rgba(0, 255, 102, 0.38)")
+                : "rgba(0, 255, 102, 0.1)";
+              gctx.lineWidth = lats[li] === 0 ? 1.1 : 0.85;
+              gctx.beginPath();
+              gctx.moveTo(prev.x, prev.y);
+              gctx.lineTo(pt.x, pt.y);
+              gctx.stroke();
+            }
+            prev = pt;
+          }
+        }
+
+        /* Longitude lines */
+        for (var lon = 0; lon < 360; lon += 30) {
+          var lonRad = lon * Math.PI / 180;
+          var prevM = null;
+          for (var ld = -85; ld <= 85; ld += 10) {
+            var ptm = projectPoint(ld * Math.PI / 180, lonRad, rotY, cx, cy, R);
+            if (prevM) {
+              gctx.strokeStyle = (ptm.z + prevM.z > 0)
+                ? "rgba(0, 255, 102, 0.38)"
+                : "rgba(0, 255, 102, 0.09)";
+              gctx.lineWidth = 0.85;
+              gctx.beginPath();
+              gctx.moveTo(prevM.x, prevM.y);
+              gctx.lineTo(ptm.x, ptm.y);
+              gctx.stroke();
+            }
+            prevM = ptm;
+          }
+        }
+
+        /* Landmass / relay dots */
+        for (var d = 0; d < landDots.length; d++) {
+          var dp = projectPoint(landDots[d][0] * Math.PI / 180, landDots[d][1] * Math.PI / 180, rotY, cx, cy, R);
+          if (dp.z > -0.15) {
+            var alpha = dp.z > 0 ? 0.35 + dp.z * 0.65 : 0.16;
+            gctx.fillStyle = (d % 7 === 0 && dp.z > 0.25)
+              ? "rgba(0, 229, 255, " + alpha.toFixed(2) + ")"
+              : "rgba(0, 255, 102, " + alpha.toFixed(2) + ")";
+            gctx.beginPath();
+            gctx.arc(dp.x, dp.y, dp.z > 0.2 ? 2.1 : 1.4, 0, Math.PI * 2);
+            gctx.fill();
+          }
+        }
+
+        /* Animated signal arcs */
+        for (var ai = 0; ai < signalArcs.length; ai++) {
+          var p1 = projectPoint(signalArcs[ai][0][0] * Math.PI / 180, signalArcs[ai][0][1] * Math.PI / 180, rotY, cx, cy, R);
+          var p2 = projectPoint(signalArcs[ai][1][0] * Math.PI / 180, signalArcs[ai][1][1] * Math.PI / 180, rotY, cx, cy, R);
+          if (p1.z > -0.05 && p2.z > -0.05) {
+            var midX = (p1.x + p2.x) / 2;
+            var midY = (p1.y + p2.y) / 2;
+            var liftX = midX - cx;
+            var liftY = midY - cy;
+            var len = Math.sqrt(liftX * liftX + liftY * liftY) || 1;
+            var cpx = midX + (liftX / len) * 20;
+            var cpy = midY + (liftY / len) * 20 - 12;
+
+            gctx.strokeStyle = "rgba(0, 229, 255, 0.55)";
+            gctx.lineWidth = 1.1;
+            gctx.beginPath();
+            gctx.moveTo(p1.x, p1.y);
+            gctx.quadraticCurveTo(cpx, cpy, p2.x, p2.y);
+            gctx.stroke();
+
+            /* Moving pulse packet along arc */
+            var u = ((elapsed * 0.0014) + ai * 0.37) % 1;
+            var px = (1 - u) * (1 - u) * p1.x + 2 * (1 - u) * u * cpx + u * u * p2.x;
+            var py = (1 - u) * (1 - u) * p1.y + 2 * (1 - u) * u * cpy + u * u * p2.y;
+            gctx.fillStyle = "#ffb000";
+            gctx.beginPath();
+            gctx.arc(px, py, 2.3, 0, Math.PI * 2);
+            gctx.fill();
+          }
+        }
+
+        /* Lock-on target reticle around primary node */
+        var tp = projectPoint(targetLat, targetLon, rotY, cx, cy, R);
+        if (elapsed > 900) {
+          var snap = Math.min((elapsed - 900) / 1000, 1);
+          var half = 26 - snap * 15;
+          var col = isLocked ? "#00ff66" : "#ffb000";
+          gctx.strokeStyle = col;
+          gctx.lineWidth = 1.8;
+
+          /* 4 corner ticks of lock box */
+          var br = 5;
+          var tx = tp.x;
+          var ty = tp.y;
+          gctx.beginPath();
+          gctx.moveTo(tx - half, ty - half + br); gctx.lineTo(tx - half, ty - half); gctx.lineTo(tx - half + br, ty - half);
+          gctx.moveTo(tx + half - br, ty - half); gctx.lineTo(tx + half, ty - half); gctx.lineTo(tx + half, ty - half + br);
+          gctx.moveTo(tx - half, ty + half - br); gctx.lineTo(tx - half, ty + half); gctx.lineTo(tx - half + br, ty + half);
+          gctx.moveTo(tx + half - br, ty + half); gctx.lineTo(tx + half, ty + half); gctx.lineTo(tx + half, ty + half - br);
+          gctx.stroke();
+
+          /* Center lock dot + expanding pulse */
+          gctx.fillStyle = col;
+          gctx.beginPath();
+          gctx.arc(tx, ty, 3.2, 0, Math.PI * 2);
+          gctx.fill();
+
+          if (isLocked) {
+            var pulseR = 6 + ((elapsed * 0.03) % 18);
+            var pulseA = Math.max(0, 1 - pulseR / 24);
+            gctx.strokeStyle = "rgba(0, 255, 102, " + pulseA.toFixed(2) + ")";
+            gctx.lineWidth = 1.3;
+            gctx.beginPath();
+            gctx.arc(tx, ty, pulseR, 0, Math.PI * 2);
+            gctx.stroke();
+          }
+        }
+      }
+
+      /* Linux Coding boot lines timed inside Phase 2 (2500ms -> 4700ms) */
+      var bootLines = [
+        { at: 2520, stage: "Booting A4R kernel...", html: "[    0.000000] Booting A4R-OS Kernel 6.8.0-sec (x86_64)..." },
+        { at: 2710, stage: "Checking CPU enclave...", html: "[    0.184210] CPU: Secure Enclave Core x8 :: AES-NI ENABLED" },
+        { at: 2910, stage: "Loading crypto modules...", html: "[    0.412908] Loading crypto: aes-256-gcm, sha512, chacha20" },
+        { at: 3110, stage: "Syncing world relay...", html: '[ <span class="ok-tag"> OK </span> ] Global relay handshake complete (TLS 1.3)' },
+        { at: 3320, stage: "Mounting node...", html: '[ <span class="ok-tag"> OK </span> ] Mounted /dev/a4r/dashboard_node' },
+        { at: 3530, stage: "Starting firewall...", html: '[ <span class="ok-tag"> OK </span> ] Started Network Firewall &amp; Encrypted Tunnel' },
+        { at: 3740, stage: "Linking download mirror...", html: '[ <span class="ok-tag"> OK </span> ] Attached mirror: A4H_apps_download_links' },
+        { at: 3960, stage: "Verifying checksums...", html: '[ <span class="hex-tag">HEX </span> ] 0x7FA4 0x99C1 0x3D08 0xE21F :: CHECKSUM OK' },
+        { at: 4180, stage: "Auth daemon active...", html: '[ <span class="warn-tag">AUTH</span> ] Protected session detected :: Login Required' },
+        { at: 4400, stage: "Building terminal UI...", html: '[ <span class="ok-tag"> OK </span> ] Initialized A4R Access Terminal UI' },
+        { at: 4630, stage: "Launching login screen...", html: '<span class="cmd-tag">root@a4r:~$</span> ./launch_auth_gate --strict' }
+      ];
+
+      var bootStart = performance.now();
+      var bootRafId = null;
+      var bootDone = false;
+      var globeActive = true;
+      var codingStarted = false;
+      var lineIndex = 0;
+      var lastTelTick = 0;
+      var lastHexTick = 0;
+      var hexAlphabet = "0123456789ABCDEF";
+
+      function randomHexBlock() {
+        var parts = [];
+        for (var i = 0; i < 8; i++) {
+          var h1 = hexAlphabet.charAt(Math.floor(Math.random() * 16));
+          var h2 = hexAlphabet.charAt(Math.floor(Math.random() * 16));
+          parts.push("0x" + h1 + h2);
+        }
+        return parts.join(" ");
+      }
+
+      function finishBoot() {
+        if (bootDone) return;
+        bootDone = true;
+        if (bootRafId) cancelAnimationFrame(bootRafId);
+        bootBarFill.style.width = "100%";
+        bootPercent.textContent = "100%";
+        bootTimerEl.textContent = "5.0s / 5.0s";
+        bootStage.textContent = "Access gate ready!";
+        bootScreen.classList.add("hidden");
+        portalScreen.classList.add("visible");
+        setTimeout(function () {
+          globeActive = false;
+          if (usernameInput) usernameInput.focus();
+        }, 460);
+      }
+
+      function tickBoot(now) {
+        if (bootDone) return;
+        var elapsed = now - bootStart;
+        var clamped = Math.min(elapsed, BOOT_DURATION);
+        var pct = Math.min(100, Math.round((clamped / BOOT_DURATION) * 100));
+
+        bootBarFill.style.width = pct + "%";
+        bootPercent.textContent = pct + "%";
+        bootTimerEl.textContent = (clamped / 1000).toFixed(1) + "s / 5.0s";
+
+        if (globeActive) {
+          drawGlobe(elapsed);
+        }
+
+        /* Phase 1: World Wide Finding telemetry */
+        if (elapsed < GLOBE_END) {
+          if (elapsed - lastTelTick > 110) {
+            lastTelTick = elapsed;
+            var relayCount = Math.min(128, Math.floor((elapsed / 2050) * 128));
+            if (telRelays) telRelays.textContent = String(relayCount).padStart(3, "0") + " / 128";
+            if (elapsed < 1950) {
+              var s1 = hexAlphabet.charAt(Math.floor(Math.random() * 16));
+              var s2 = hexAlphabet.charAt(Math.floor(Math.random() * 16));
+              if (telSector) telSector.textContent = "0xA4-" + s1 + s2;
+              if (elapsed > 1100) {
+                bootStage.textContent = "Tracing global relay path...";
+                if (traceHeadline) traceHeadline.textContent = "Finding Secure Gateway...";
+              }
+            } else {
+              if (telSector) telSector.textContent = "0xA4-GW";
+              if (telSignal) telSignal.textContent = "LOCKED";
+              if (traceHeadline) {
+                traceHeadline.textContent = "[ NODE LOCKED :: A4R GATEWAY ]";
+                traceHeadline.classList.add("locked");
+              }
+              bootStage.textContent = "Target node locked! Starting boot code...";
+            }
+          }
+        } else {
+          /* Phase 2: Switch globe to dim hologram behind coding logs */
+          if (!codingStarted) {
+            codingStarted = true;
+            globeStage.classList.add("bg-mode");
+            codingStage.classList.add("active");
+            if (phasePill) {
+              phasePill.textContent = "Phase 2 // Kernel";
+              phasePill.classList.add("coding");
+            }
+          }
+
+          if (elapsed - lastHexTick > 95) {
+            lastHexTick = elapsed;
+            if (hexStreamEl) hexStreamEl.textContent = randomHexBlock();
+          }
+
+          while (lineIndex < bootLines.length && elapsed >= bootLines[lineIndex].at) {
+            var item = bootLines[lineIndex++];
+            var div = document.createElement("div");
+            div.className = "boot-line";
+            div.innerHTML = item.html;
+            bootLogs.appendChild(div);
+            bootLogs.scrollTop = bootLogs.scrollHeight;
+            bootStage.textContent = item.stage;
+          }
+        }
+
+        if (elapsed >= BOOT_DURATION) {
+          finishBoot();
+          return;
+        }
+        bootRafId = requestAnimationFrame(tickBoot);
+      }
+
+      skipBtn.addEventListener("click", finishBoot);
+      bootRafId = requestAnimationFrame(tickBoot);
+
+      /* 4. Password show/hide toggle */
+      var passInput = document.getElementById("password");
+      var togglePassBtn = document.getElementById("toggle-pass");
+      var eyeIcon = document.getElementById("eye-icon");
+
+      togglePassBtn.addEventListener("click", function () {
+        var isHidden = passInput.type === "password";
+        passInput.type = isHidden ? "text" : "password";
+        togglePassBtn.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+        eyeIcon.innerHTML = isHidden
+          ? '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line>'
+          : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>';
+      });
+
+      /* 5. Form authentication logic */
+      var loginForm = document.getElementById("login-form");
+      var loginCard = document.getElementById("login-card");
+      var enterBtn = document.getElementById("enter-btn");
+      var authStatus = document.getElementById("auth-status");
+      var statusText = document.getElementById("status-text");
+      var verifyTrack = document.getElementById("verify-track");
+      var verifyFill = document.getElementById("verify-fill");
+      var isVerifying = false;
+
+      loginForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (isVerifying) return;
+
+        var enteredUser = usernameInput.value.trim();
+        var enteredPass = passInput.value;
+
+        isVerifying = true;
+        enterBtn.disabled = true;
+        loginCard.classList.remove("state-error", "state-success", "shake");
+        authStatus.className = "verifying";
+        verifyTrack.classList.add("show");
+        verifyFill.style.width = "10%";
+        statusText.textContent = "> Verifying Authentication...";
+
+        var progress = 10;
+        var verifyInterval = setInterval(function () {
+          progress += 18;
+          if (progress > 96) progress = 96;
+          verifyFill.style.width = progress + "%";
+        }, 180);
+
+        setTimeout(function () {
+          clearInterval(verifyInterval);
+          verifyFill.style.width = "100%";
+
+          if (enteredUser === VALID_USER && enteredPass === VALID_PASS) {
+            authStatus.className = "success";
+            verifyTrack.classList.remove("show");
+            loginCard.classList.add("state-success");
+            statusText.textContent = "[ ACCESS GRANTED ] :: Verified! Loading Dashboard...";
+            setTimeout(function () {
+              window.location.href = DASHBOARD_URL;
+            }, 850);
+          } else {
+            authStatus.className = "error";
+            verifyTrack.classList.remove("show");
+            loginCard.classList.add("state-error");
+            void loginCard.offsetWidth;
+            loginCard.classList.add("shake");
+            statusText.textContent = "[ ACCESS DENIED ] :: Wrong Username or Password!";
+            passInput.value = "";
+            passInput.focus();
+            enterBtn.disabled = false;
+            isVerifying = false;
+          }
+        }, 1250);
+      });
+    })();
+  </script>
+</body>
+</html>
